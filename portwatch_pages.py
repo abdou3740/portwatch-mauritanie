@@ -893,13 +893,16 @@ def data_page():
             )
             if st.button(tr("Download the data again", "Télécharger de nouveau"), icon=":material/refresh:"):
                 st.cache_data.clear()
-                st.session_state.pop("portwatch_problem", None)
                 st.rerun()
         st.caption(tr(
-            "The app downloads the PortWatch data by itself every 6 hours. If PortWatch does not answer, "
-            "it shows a saved copy of the data and says so at the top of the page.",
-            "L'application télécharge elle-même les données de PortWatch toutes les 6 heures. Si PortWatch ne "
-            "répond pas, elle montre une copie enregistrée des données et l'indique en haut de la page.",
+            "The app downloads the PortWatch data by itself every 6 hours. PortWatch is free, but its data service "
+            "accepts only a limited number of requests per minute, for all its users together. When it is busy, the "
+            "app shows the copy of the data saved with it, says so at the top of the page, and tries again every "
+            "15 minutes.",
+            "L'application télécharge elle-même les données de PortWatch toutes les 6 heures. PortWatch est gratuit, "
+            "mais son service de données n'accepte qu'un nombre limité de demandes par minute, pour tous ses "
+            "utilisateurs ensemble. Quand il est saturé, l'application montre la copie des données enregistrée avec "
+            "elle, l'indique en haut de la page et réessaie toutes les 15 minutes.",
         ))
 
 

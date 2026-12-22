@@ -30,8 +30,16 @@ comme marque : ce n'est pas un produit de l'ANSADE, et ses chiffres ne sont pas 
 - **Méthodologie / Methodology** : la démarche, des signaux des navires aux tonnes, les calculs de l'application, un glossaire.
 - **À propos / About** : ce que contient chaque page, les langues et les couleurs.
 
-Les données se mettent à jour toutes seules : l'application les garde 6 heures, puis les télécharge à nouveau.
-Si PortWatch ne répond pas, elle affiche la copie de secours `data/portwatch_mrt_daily_backup.csv` avec un avertissement.
+## Mise à jour des données
+
+- L'application télécharge les données de PortWatch, les garde 6 heures, puis les télécharge à nouveau.
+- PortWatch est gratuit, mais son service de données n'accepte qu'un nombre limité de demandes par minute, pour
+  **tous ses utilisateurs ensemble**. Quand il est saturé, il répond « 429 : trop de demandes ». L'application
+  montre alors la copie `data/portwatch_mrt_daily_backup.csv`, l'indique en haut de la page, et réessaie au plus
+  toutes les 15 minutes (les visiteurs n'attendent pas à chaque fois).
+- Pour rafraîchir cette copie à la main : `python scripts/update_data.py --minutes 20`. Le script attend
+  PortWatch jusqu'à 20 minutes, vérifie la nouvelle copie, puis remplace `data/portwatch_mrt_daily_backup.csv`.
+  Envoyez ensuite le fichier sur GitHub : Streamlit Cloud met l'application à jour tout seul.
 
 ## Fichiers
 
@@ -41,11 +49,13 @@ Si PortWatch ne répond pas, elle affiche la copie de secours `data/portwatch_mr
 | `portwatch_pages.py` | le contenu de chaque page |
 | `portwatch_i18n.py` | les deux langues : la fonction `tr("anglais", "français")`, les mois, les dates et les nombres |
 | `portwatch_layout.py` | l'apparence commune : couleurs de l'ANSADE, bandeau, barre de pages avec le bouton EN / FR, fiches chiffres, panneaux, tableaux |
-| `portwatch_data.py` | le téléchargement des données et les calculs (même méthode que le notebook Colab) |
+| `portwatch_download.py` | le téléchargement des données de PortWatch (il sait attendre quand PortWatch est saturé) |
+| `portwatch_data.py` | les données gardées en mémoire et les calculs (même méthode que le notebook Colab) |
 | `portwatch_charts.py` | les graphiques |
 | `requirements.txt` | les bibliothèques à installer |
 | `.streamlit/config.toml` | le thème (clair, vert ANSADE #096D09) |
-| `data/portwatch_mrt_daily_backup.csv` | copie de secours des données (au 11 déc. 2026) |
+| `data/portwatch_mrt_daily_backup.csv` | copie des données, montrée quand PortWatch est saturé |
+| `scripts/update_data.py` | enregistre une nouvelle copie des données (à lancer à la main) |
 
 ## Lancer sur votre ordinateur
 

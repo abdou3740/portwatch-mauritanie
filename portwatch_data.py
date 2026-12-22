@@ -4,26 +4,20 @@ Get the IMF PortWatch data for Mauritania and compute all the tables of the app.
 The page itself is in streamlit_app.py, and the charts are in portwatch_charts.py.
 """
 import math
-import time
-from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import requests
 import streamlit as st
 
+from portwatch_download import COLUMNS, PortWatchBusy, clean, fetch_country
 from portwatch_i18n import local_number, percent_sign, tr
 
 # =============================================================================
 # Settings
 # =============================================================================
 
-# PortWatch data service (IMF and University of Oxford). It is free and public.
-PORTWATCH_URL = (
-    "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/"
-    "Daily_Ports_Data/FeatureServer/0/query"
-)
+# The download itself is in portwatch_download.py.
 COUNTRY = "MRT"  # Mauritania
 
 # The three places that PortWatch follows in Mauritania.
@@ -59,18 +53,8 @@ PORT_POSITIONS = {
 MONTHS_SHOWN = 36  # number of full months in the monthly charts
 SPARK_WEEKS = 52   # number of weeks in the small charts of the key numbers
 
-# A copy of the data, used only if PortWatch does not answer.
+# A copy of the data, saved in the repository (scripts/update_data.py). The app shows it when PortWatch is busy.
 BACKUP_FILE = Path(__file__).parent / "data" / "portwatch_mrt_daily_backup.csv"
-
-COLUMNS = [
-    "date", "portid", "portname",
-    "portcalls", "portcalls_dry_bulk", "portcalls_container", "portcalls_tanker",
-    "portcalls_general_cargo", "portcalls_roro",
-    "import", "import_dry_bulk", "import_container", "import_tanker",
-    "import_general_cargo", "import_roro",
-    "export", "export_dry_bulk", "export_container", "export_tanker",
-    "export_general_cargo", "export_roro",
-]
 
 # The 8 numbers that we follow every week (English, French).
 SERIES = {
@@ -187,57 +171,35 @@ def day_of_year(dates):
 # Get the data
 # =============================================================================
 
-def clean(raw):
-    """Real dates, and 0 instead of empty cells."""
-    raw = raw.copy()
-    if pd.api.types.is_numeric_dtype(raw["date"]):
-        raw["date"] = pd.to_datetime(raw["date"], unit="ms")  # some services send milliseconds
-    else:
-        raw["date"] = pd.to_datetime(raw["date"].astype(str).str[:10])
-    numbers = COLUMNS[3:]
-    raw[numbers] = raw[numbers].apply(pd.to_numeric, errors="coerce").fillna(0)
-    return raw.sort_values(["date", "portid"]).reset_index(drop=True)
-
-
 @st.cache_data(ttl="6h", show_spinner=False)  # the app shows its own message, in the right language
-def download_portwatch(country, page_size=2000, tries=3):
-    """Download all the daily rows for one country, page by page.
+def download_portwatch(country):
+    """All the daily rows for one country. Kept for 6 hours; after that, the next visitor downloads again."""
+    return fetch_country(country, patience_minutes=0)
 
-    The result is kept for 6 hours. After that, the next visitor starts a new download.
+
+@st.cache_data(ttl="15m", show_spinner=False)
+def try_portwatch(country):
+    """(table, time of the download, problem). A failure is also kept, for 15 minutes.
+
+    So when PortWatch is busy, the visitors do not each wait for a new try: the app tries again
+    at most every 15 minutes, and shows the saved copy in the meantime.
     """
-    rows, offset = [], 0
-    while True:
-        params = {
-            "where": f"ISO3='{country}'",
-            "outFields": ",".join(COLUMNS),
-            "orderByFields": "date,portid",
-            "resultOffset": offset,
-            "resultRecordCount": page_size,
-            "returnGeometry": "false",
-            "f": "json",
-        }
-        for attempt in range(1, tries + 1):
-            try:
-                answer = requests.get(PORTWATCH_URL, params=params, timeout=60)
-                answer.raise_for_status()
-                page = answer.json()
-                if "error" in page:
-                    raise RuntimeError(page["error"])
-                break
-            except Exception as problem:
-                if attempt == tries:
-                    raise RuntimeError(f"PortWatch did not answer: {problem}") from problem
-                time.sleep(2 * attempt)
-        features = page.get("features", [])
-        rows += [feature["attributes"] for feature in features]
-        if not features or not page.get("exceededTransferLimit"):
-            break
-        offset += len(features)
-    return clean(pd.DataFrame(rows, columns=COLUMNS)), datetime.now(timezone.utc)
+    try:
+        raw, downloaded_at = download_portwatch(country)
+        return raw, downloaded_at, None
+    except PortWatchBusy:
+        return None, None, "busy"
+    except Exception as problem:
+        return None, None, str(problem)
+
+
+def read_backup():
+    """The copy of the data saved in the repository."""
+    return _read_copy(BACKUP_FILE.stat().st_mtime)  # read again when a new copy is saved
 
 
 @st.cache_data(show_spinner=False)
-def read_backup():
+def _read_copy(changed_at):
     return clean(pd.read_csv(BACKUP_FILE))
 
 

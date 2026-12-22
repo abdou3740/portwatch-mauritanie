@@ -6,9 +6,10 @@ This is a Streamlit web app, in English and in French. To run it on your compute
     pip install -r requirements.txt
     streamlit run streamlit_app.py
 
-The app has six files:
+The app has seven files:
 - portwatch_i18n.py holds the two languages (English and French), dates and numbers,
-- portwatch_data.py downloads the data and computes the tables,
+- portwatch_download.py downloads the data from PortWatch,
+- portwatch_data.py keeps the data and computes the tables,
 - portwatch_charts.py draws the charts,
 - portwatch_layout.py gives every page the same look (title band, bar of pages, cards, colours),
 - portwatch_pages.py draws each page,
@@ -17,7 +18,7 @@ The app has six files:
 import streamlit as st
 
 import portwatch_pages as pages
-from portwatch_data import BACKUP_FILE, COUNTRY, compute, download_portwatch, read_backup
+from portwatch_data import BACKUP_FILE, COUNTRY, compute, read_backup, try_portwatch
 from portwatch_i18n import long_date, start_language, tr
 from portwatch_layout import apply_style, footer, masthead, top_nav
 
@@ -34,20 +35,15 @@ apply_style()
 
 
 def get_data():
-    """The PortWatch data, or the backup copy if PortWatch does not answer."""
-    if "portwatch_problem" not in st.session_state:
-        try:
-            with st.spinner(tr("Downloading the data from PortWatch…", "Téléchargement des données de PortWatch…")):
-                raw, downloaded_at = download_portwatch(COUNTRY)
-            return raw, downloaded_at, None
-        except Exception as problem:
-            # Do not try again for this visitor: each try is slow. A button on the data page tries again.
-            st.session_state["portwatch_problem"] = str(problem)
+    """The PortWatch data, or the copy saved in the repository if PortWatch is busy or does not answer."""
+    with st.spinner(tr("Downloading the data from PortWatch…", "Téléchargement des données de PortWatch…")):
+        raw, downloaded_at, problem = try_portwatch(COUNTRY)
+    if raw is not None:
+        return raw, downloaded_at, None
     if BACKUP_FILE.exists():
-        return read_backup(), None, st.session_state["portwatch_problem"]
-    st.error(tr("PortWatch did not answer, and there is no backup copy. ",
-                "PortWatch n'a pas répondu, et il n'y a pas de copie de secours. ")
-             + st.session_state["portwatch_problem"])
+        return read_backup(), None, problem
+    st.error(tr("PortWatch did not answer, and there is no saved copy of the data. ",
+                "PortWatch n'a pas répondu, et il n'y a pas de copie enregistrée des données. ") + problem)
     st.stop()
 
 
@@ -77,13 +73,19 @@ with st.spinner(tr("Computing…", "Calcul en cours…")):
         r=compute(raw, pages.window_days()), raw=raw, downloaded_at=downloaded_at, problem=problem,
     )
 if problem:
-    st.warning(
-        tr(f"PortWatch did not answer, so the app shows a saved copy of the data (to "
-           f"{long_date(pages.CONTEXT['r']['last_date'])}). To try again, open **Data and limitations**, "
-           "then **Datasets**.",
-           f"PortWatch n'a pas répondu : l'application montre une copie enregistrée des données (au "
-           f"{long_date(pages.CONTEXT['r']['last_date'])}). Pour réessayer, ouvrez **Données et limites**, "
-           "puis **Jeux de données**."),
+    saved_to = long_date(pages.CONTEXT["r"]["last_date"])
+    if problem == "busy":
+        reason = tr("PortWatch is very busy right now: its data service refuses requests when too many people "
+                    "use it at the same time.",
+                    "PortWatch est saturé en ce moment : son service de données refuse les demandes quand trop de "
+                    "monde l'utilise en même temps.")
+    else:
+        reason = tr("PortWatch did not answer.", "PortWatch n'a pas répondu.")
+    st.info(
+        reason + " " + tr(f"The pages show the copy of the data saved with the app, to **{saved_to}**. "
+                          "The app tries again by itself every 15 minutes.",
+                          f"Les pages montrent la copie des données enregistrée avec l'application, au **{saved_to}**. "
+                          "L'application réessaie toute seule toutes les 15 minutes."),
         icon=":material/cloud_off:",
     )
 
