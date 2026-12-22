@@ -33,6 +33,19 @@ PORTS = {
 NOUADHIBOU = "port830"
 NOUAKCHOTT = "port831"
 
+# Short names for the web addresses of the port pages (…/ports?port=nouadhibou).
+PORT_SLUGS = {
+    "Nouadhibou": "nouadhibou",
+    "Nouakchott": "nouakchott",
+    "Offshore Oil Terminal 1": "offshore-terminal",
+}
+# What each place does, in a few words.
+PORT_ROLES = {
+    "Nouadhibou": "Iron ore exports (SNIM)",
+    "Nouakchott": "Main import port",
+    "Offshore Oil Terminal 1": "Offshore terminal, GTA gas area",
+}
+
 # Position of each port (latitude, longitude), from the PortWatch ports database.
 PORT_POSITIONS = {
     "Nouadhibou": (20.849, -17.046),
@@ -74,6 +87,9 @@ SHIP_TYPES = {
     "imp_general_cargo": "General cargo",
     "imp_roro": "Ro-ro (vehicles)",
 }
+# The raw columns of each measure, by type of ship (same order as SHIP_TYPES).
+MEASURES = {"port_calls": "portcalls", "imports": "import", "exports": "export"}
+TYPE_SUFFIXES = ["dry_bulk", "container", "tanker", "general_cargo", "roro"]
 
 MONTH_START = np.array([0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334])
 
@@ -355,7 +371,26 @@ def compute(raw, window_days):
     )
     ports_monthly = ports_monthly[ports_monthly["month"].isin(monthly.index)]
 
+    # --- One port, one year: totals for the full year and from 1 January to the cutoff date.
+    numbers = COLUMNS[3:]
+    by_port = raw.assign(port=port_name, year=raw["date"].dt.year)
+    port_years = by_port.groupby(["port", "year"])[numbers].sum()
+    port_years_to_date = by_port[by_port["date"].dt.strftime("%m-%d") <= cutoff].groupby(["port", "year"])[numbers].sum()
+
+    # One port, one month, every column (all the months, also the current one).
+    port_months = (
+        by_port.assign(month=raw["date"].dt.to_period("M").dt.to_timestamp())
+        .groupby(["port", "month"])[numbers].sum()
+    )
+
+    # What the data covers: days with a row and days with at least one ship, by port and year.
+    availability = by_port.assign(active=by_port["portcalls"] > 0).groupby(["port", "year"]).agg(
+        days=("date", "nunique"), active_days=("active", "sum"), port_calls=("portcalls", "sum"),
+    )
+
     return dict(
+        port_years=port_years, port_years_to_date=port_years_to_date, port_months=port_months,
+        availability=availability,
         last_date=last_date, year=year, first_year=first_year, window_days=window_days,
         window_start=daily.index[-window_days], last_day=last_day,
         daily=daily, ore_by_year=ore_by_year, cumul=cumul, ore_monthly=ore_monthly, ore_ships=ore_ships,
