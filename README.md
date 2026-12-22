@@ -37,9 +37,13 @@ comme marque : ce n'est pas un produit de l'ANSADE, et ses chiffres ne sont pas 
   **tous ses utilisateurs ensemble**. Quand il est saturé, il répond « 429 : trop de demandes ». L'application
   montre alors la copie `data/portwatch_mrt_daily_backup.csv`, l'indique en haut de la page, et réessaie au plus
   toutes les 15 minutes (les visiteurs n'attendent pas à chaque fois).
-- Pour rafraîchir cette copie à la main : `python scripts/update_data.py --minutes 20`. Le script attend
-  PortWatch jusqu'à 20 minutes, vérifie la nouvelle copie, puis remplace `data/portwatch_mrt_daily_backup.csv`.
-  Envoyez ensuite le fichier sur GitHub : Streamlit Cloud met l'application à jour tout seul.
+- Pour que cette copie reste récente, **GitHub la met à jour** du mardi au vendredi à 18 h 47 (heure de Nouakchott) :
+  le fichier `.github/workflows/update-data.yml` lance `scripts/update_data.py`, qui attend PortWatch jusqu'à
+  20 minutes et vérifie la nouvelle copie. Si les données ont changé, GitHub enregistre la nouvelle copie dans le
+  dépôt, et Streamlit Cloud met l'application à jour tout seul. Pour la lancer tout de suite : onglet **Actions**
+  du dépôt, **Update the PortWatch data**, bouton **Run workflow**. Ce travail utilise quelques minutes du quota
+  gratuit de GitHub Actions ; pour l'arrêter, désactivez-le dans le même onglet.
+- Sur votre ordinateur, la même mise à jour se lance avec `python scripts/update_data.py --minutes 20`.
 
 ## Fichiers
 
@@ -54,8 +58,9 @@ comme marque : ce n'est pas un produit de l'ANSADE, et ses chiffres ne sont pas 
 | `portwatch_charts.py` | les graphiques |
 | `requirements.txt` | les bibliothèques à installer |
 | `.streamlit/config.toml` | le thème (clair, vert ANSADE #096D09) |
-| `data/portwatch_mrt_daily_backup.csv` | copie des données, montrée quand PortWatch est saturé |
-| `scripts/update_data.py` | enregistre une nouvelle copie des données (à lancer à la main) |
+| `data/portwatch_mrt_daily_backup.csv` | copie des données, montrée quand PortWatch est saturé, mise à jour par GitHub |
+| `scripts/update_data.py` | enregistre une nouvelle copie des données (lancé par GitHub, ou à la main) |
+| `.github/workflows/update-data.yml` | le travail GitHub qui lance ce script du mardi au vendredi |
 
 ## Lancer sur votre ordinateur
 

@@ -898,11 +898,14 @@ def data_page():
             "The app downloads the PortWatch data by itself every 6 hours. PortWatch is free, but its data service "
             "accepts only a limited number of requests per minute, for all its users together. When it is busy, the "
             "app shows the copy of the data saved with it, says so at the top of the page, and tries again every "
-            "15 minutes.",
+            "15 minutes. From Tuesday to Friday, GitHub saves a new copy (it can wait up to 20 minutes for "
+            "PortWatch), so the copy stays recent.",
             "L'application télécharge elle-même les données de PortWatch toutes les 6 heures. PortWatch est gratuit, "
             "mais son service de données n'accepte qu'un nombre limité de demandes par minute, pour tous ses "
             "utilisateurs ensemble. Quand il est saturé, l'application montre la copie des données enregistrée avec "
-            "elle, l'indique en haut de la page et réessaie toutes les 15 minutes.",
+            "elle, l'indique en haut de la page et réessaie toutes les 15 minutes. Du mardi au vendredi, "
+            "GitHub enregistre une nouvelle copie (il peut attendre PortWatch jusqu'à 20 minutes) : la copie reste "
+            "récente.",
         ))
 
 

@@ -1,8 +1,8 @@
 """
 Download the daily IMF PortWatch data of one country. This file does not use Streamlit.
 
-It is used by the app (portwatch_data.py) and by scripts/update_data.py, which saves a fresh copy of the
-data in the repository (data/portwatch_mrt_daily_backup.csv).
+It is used by the app (portwatch_data.py) and by scripts/update_data.py, which GitHub runs from Tuesday
+to Friday to keep a fresh copy of the data in the repository (data/portwatch_mrt_daily_backup.csv).
 
 PortWatch is free and public, but its data service accepts only a limited number of requests per minute,
 for all its users together. When too many people use it, it answers "429: too many requests".

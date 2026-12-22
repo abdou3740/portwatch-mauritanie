@@ -53,7 +53,8 @@ PORT_POSITIONS = {
 MONTHS_SHOWN = 36  # number of full months in the monthly charts
 SPARK_WEEKS = 52   # number of weeks in the small charts of the key numbers
 
-# A copy of the data, saved in the repository (scripts/update_data.py). The app shows it when PortWatch is busy.
+# A copy of the data, saved in the repository. GitHub updates it from Tuesday to Friday
+# (scripts/update_data.py). The app shows it when PortWatch is busy.
 BACKUP_FILE = Path(__file__).parent / "data" / "portwatch_mrt_daily_backup.csv"
 
 # The 8 numbers that we follow every week (English, French).

@@ -1,0 +1,51 @@
+# Keep a fresh copy of the PortWatch data in the repository.
+#
+# PortWatch adds new data once a week, usually on Tuesday. From Tuesday to Friday, GitHub runs
+# scripts/update_data.py, which waits while PortWatch is busy (up to 20 minutes), then saves
+# data/portwatch_mrt_daily_backup.csv. If the data changed, it is saved in the repository, and
+# Streamlit Community Cloud updates the app by itself.
+#
+# To run it now: GitHub, tab "Actions", "Update the PortWatch data", button "Run workflow".
+
+name: Update the PortWatch data
+
+on:
+  schedule:
+    - cron: "47 18 * * 2-5"  # Tuesday to Friday at 18:47 UTC (same time in Nouakchott)
+  workflow_dispatch:
+
+permissions:
+  contents: write  # to save the new copy of the data
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pandas and requests
+        run: pip install "pandas>=2.2" "requests>=2.31"
+
+      - name: Download the PortWatch data
+        run: python scripts/update_data.py --minutes 20
+
+      - name: Save the new data in the repository
+        run: |
+          if git diff --quiet -- data/; then
+            echo "No new data."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/portwatch_mrt_daily_backup.csv
+            git commit -m "Update the PortWatch data"
+            git push
+          fi
