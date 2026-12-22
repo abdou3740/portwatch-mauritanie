@@ -13,6 +13,8 @@ import pandas as pd
 import requests
 import streamlit as st
 
+from portwatch_i18n import local_number, percent_sign, tr
+
 # =============================================================================
 # Settings
 # =============================================================================
@@ -39,12 +41,13 @@ PORT_SLUGS = {
     "Nouakchott": "nouakchott",
     "Offshore Oil Terminal 1": "offshore-terminal",
 }
-# What each place does, in a few words.
+# What each place does, in a few words (English, French).
 PORT_ROLES = {
-    "Nouadhibou": "Iron ore exports (SNIM)",
-    "Nouakchott": "Main import port",
-    "Offshore Oil Terminal 1": "Offshore terminal, GTA gas area",
+    "Nouadhibou": ("Iron ore exports (SNIM)", "Exportations de minerai de fer (SNIM)"),
+    "Nouakchott": ("Main import port", "Principal port d'importation"),
+    "Offshore Oil Terminal 1": ("Offshore terminal, GTA gas area", "Terminal en mer, zone gazière GTA"),
 }
+PORT_NAMES_FR = {"Offshore Oil Terminal 1": "Terminal pétrolier en mer 1"}
 
 # Position of each port (latitude, longitude), from the PortWatch ports database.
 PORT_POSITIONS = {
@@ -69,23 +72,29 @@ COLUMNS = [
     "export_general_cargo", "export_roro",
 ]
 
-# The 8 numbers that we follow every week.
+# The 8 numbers that we follow every week (English, French).
 SERIES = {
-    "ore_exports_ndb": "Dry bulk exports, Nouadhibou",
-    "exports_total": "Exports, all ports",
-    "imports_total": "Imports, all ports",
-    "dry_bulk_imports_nkc": "Dry bulk imports, Nouakchott",
-    "container_imports_nkc": "Container imports, Nouakchott",
-    "tanker_imports_nkc": "Tanker imports, Nouakchott",
-    "tanker_imports_ndb": "Tanker imports, Nouadhibou",
-    "port_calls": "Port calls, all ports (number)",
+    "ore_exports_ndb": ("Dry bulk exports, Nouadhibou", "Exportations de vrac sec, Nouadhibou"),
+    "exports_total": ("Exports, all ports", "Exportations, tous les ports"),
+    "imports_total": ("Imports, all ports", "Importations, tous les ports"),
+    "dry_bulk_imports_nkc": ("Dry bulk imports, Nouakchott", "Importations de vrac sec, Nouakchott"),
+    "container_imports_nkc": ("Container imports, Nouakchott", "Importations en conteneurs, Nouakchott"),
+    "tanker_imports_nkc": ("Tanker imports, Nouakchott", "Importations par pétroliers, Nouakchott"),
+    "tanker_imports_ndb": ("Tanker imports, Nouadhibou", "Importations par pétroliers, Nouadhibou"),
+    "port_calls": ("Port calls, all ports", "Escales, tous les ports"),
 }
 SHIP_TYPES = {
-    "imp_dry_bulk": "Dry bulk",
-    "imp_container": "Container",
-    "imp_tanker": "Tanker",
-    "imp_general_cargo": "General cargo",
-    "imp_roro": "Ro-ro (vehicles)",
+    "imp_dry_bulk": ("Dry bulk", "Vrac sec"),
+    "imp_container": ("Container", "Conteneurs"),
+    "imp_tanker": ("Tanker", "Pétroliers"),
+    "imp_general_cargo": ("General cargo", "Marchandises diverses"),
+    "imp_roro": ("Ro-ro (vehicles)", "Roulier (véhicules)"),
+}
+STATUS_TEXT = {
+    "▲ above range": ("▲ above range", "▲ au-dessus de la fourchette"),
+    "▼ below range": ("▼ below range", "▼ en dessous de la fourchette"),
+    "● within range": ("● within range", "● dans la fourchette"),
+    "no reference": ("no reference", "pas de référence"),
 }
 # The raw columns of each measure, by type of ship (same order as SHIP_TYPES).
 MEASURES = {"port_calls": "portcalls", "imports": "import", "exports": "export"}
@@ -99,25 +108,53 @@ MONTH_START = np.array([0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334])
 # =============================================================================
 
 def tonnes(value):
-    """8374336 -> '8.37 Mt'   71000 -> '71 kt'   500 -> '500 t'"""
+    """8374336 -> '8.37 Mt' (French: '8,37 Mt')   71000 -> '71 kt'   500 -> '500 t'"""
     if value is None or pd.isna(value):
         return "—"
     size = abs(value)
     if size >= 1e6:
-        return f"{value / 1e6:.{1 if size >= 1e7 else 2}f} Mt"
+        return local_number(f"{value / 1e6:.{1 if size >= 1e7 else 2}f}") + " Mt"
     if size >= 1e3:
         return f"{value / 1e3:.0f} kt"
     return f"{value:.0f} t"
 
 
 def percent(value):
-    """24 -> '+24%'"""
-    return "—" if value is None or pd.isna(value) else f"{value:+.0f}%"
+    """24 -> '+24%' (French: '+24 %')"""
+    return "—" if value is None or pd.isna(value) else f"{value:+.0f}{percent_sign()}"
 
 
 def whole_number(value):
-    """1234 -> '1,234'"""
-    return "—" if value is None or pd.isna(value) else f"{value:,.0f}"
+    """1234 -> '1,234' (French: '1 234')"""
+    return "—" if value is None or pd.isna(value) else local_number(f"{value:,.0f}")
+
+
+def decimal(value, digits=1):
+    """8.374 -> '8.4' (French: '8,4')"""
+    return local_number(f"{value:,.{digits}f}")
+
+
+# Names in the language of the visitor.
+
+def series_name(key):
+    return tr(*SERIES[key])
+
+
+def type_name(key):
+    """key: 'imp_dry_bulk' or 'dry_bulk'."""
+    return tr(*SHIP_TYPES[key if key.startswith("imp_") else f"imp_{key}"])
+
+
+def port_label(port):
+    return tr(port, PORT_NAMES_FR.get(port, port))
+
+
+def port_role(port):
+    return tr(*PORT_ROLES[port]) if port in PORT_ROLES else ""
+
+
+def status_text(status):
+    return tr(*STATUS_TEXT.get(status, (status, status)))
 
 
 def round_half_up(value):
@@ -135,24 +172,6 @@ def change_pct(new, old):
 def show_value(series, value):
     """Port calls are a number of ships; the other series are tonnes."""
     return whole_number(value) if series == "port_calls" else tonnes(value)
-
-
-def long_date(day):
-    """A date like '11 December 2026'."""
-    return f"{day.day} {day:%B %Y}"
-
-
-def short_date(day):
-    """A date like '11 Dec 2026'."""
-    return f"{day.day} {day:%b %Y}"
-
-
-def ordinal(number):
-    """1 -> '1st', 2 -> '2nd', 3 -> '3rd', 4 -> '4th'"""
-    if 10 <= number % 100 <= 20:
-        return f"{number}th"
-    suffix = {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
-    return f"{number}{suffix}"
 
 
 def day_of_year(dates):
@@ -180,7 +199,7 @@ def clean(raw):
     return raw.sort_values(["date", "portid"]).reset_index(drop=True)
 
 
-@st.cache_data(ttl="6h", show_spinner="Downloading the data from PortWatch…")
+@st.cache_data(ttl="6h", show_spinner=False)  # the app shows its own message, in the right language
 def download_portwatch(country, page_size=2000, tries=3):
     """Download all the daily rows for one country, page by page.
 
@@ -226,7 +245,7 @@ def read_backup():
 # Compute the tables (same method as the Colab notebook)
 # =============================================================================
 
-@st.cache_data(show_spinner="Computing…")
+@st.cache_data(show_spinner=False)
 def compute(raw, window_days):
     """All the tables of the app. Kept in memory until the data or the settings change."""
     last_date = raw["date"].max()

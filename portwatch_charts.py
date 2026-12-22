@@ -2,7 +2,8 @@
 All the charts of the app, made with plotly.
 
 Each function takes `r`, the dictionary of tables made by portwatch_data.compute(),
-and gives back one chart.
+and gives back one chart. The texts are in the language of the visitor (see portwatch_i18n.py).
+The colours are those of ANSADE, the national statistics agency of Mauritania.
 """
 import numpy as np
 import pandas as pd
@@ -17,27 +18,35 @@ from portwatch_data import (
     SERIES,
     SHIP_TYPES,
     TYPE_SUFFIXES,
+    decimal,
     percent,
-    short_date,
+    port_label,
+    series_name,
     show_value,
     tonnes,
+    type_name,
     whole_number,
 )
+from portwatch_i18n import day_month, day_short_month, month_name, short_date, short_months, tr
 
 # =============================================================================
-# Colors and style
+# Colours and style
 # =============================================================================
 
-# The same colors in the whole app. They are easy to tell apart, also for color-blind readers.
+# The colours of ANSADE: green, yellow, red and grey. The yellow is one step darker than the ANSADE
+# yellow (#FFBF00), so that a thin line can be seen on white. These colours stay easy to tell apart,
+# also for colour-blind readers. The blue is the one of the ANSADE website, for a fourth type of ship.
+GREEN, YELLOW, RED, BLUE, GREY = "#096D09", "#E3A400", "#E3260D", "#3C83F6", "#A6A6A6"
 COLORS = {
-    "this_year": "#257de0",                # blue
-    "last_year": "#f47230",                # orange
-    "older_years": "#b3b3b3",              # grey
-    "range": "rgba(150, 150, 150, 0.28)",  # light grey band
+    "this_year": GREEN,
+    "last_year": YELLOW,
+    "older_years": GREY,
+    "range": "rgba(166, 166, 166, 0.30)",  # light grey band
 }
-TYPE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]
-PORT_COLORS = {"Nouadhibou": "#257de0", "Nouakchott": "#f47230", "Offshore Oil Terminal 1": "#00b894"}
-INK, INK_SOFT, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
+TYPE_COLORS = [GREEN, YELLOW, RED, BLUE, GREY]  # dry bulk, container, tanker, general cargo, ro-ro
+PORT_COLORS = {"Nouadhibou": GREEN, "Nouakchott": YELLOW, "Offshore Oil Terminal 1": RED}
+WHITE_TEXT = {GREEN, RED, BLUE}  # colours dark enough for a white text on them
+INK, INK_SOFT, GRID, AXIS = "#020817", "#65758B", "#E1E7EF", "#CBD5E1"
 
 pio.templates["portwatch"] = go.layout.Template(layout=dict(
     font=dict(family="'Source Sans Pro', 'Source Sans 3', system-ui, Arial, sans-serif", size=13, color=INK),
@@ -54,7 +63,12 @@ pio.templates["portwatch"] = go.layout.Template(layout=dict(
 pio.templates.default = "plotly_white+portwatch"
 
 REFERENCE_YEAR = 2001  # a year without 29 February, only used to place the days on the x axis
-MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+MEASURE_NAMES = {"port_calls": ("Port calls", "Escales"), "imports": ("Imports", "Importations"),
+                 "exports": ("Exports", "Exportations")}
+
+
+def measure_name(measure):
+    return tr(*MEASURE_NAMES[measure])
 
 
 def chart_title(title, subtitle):
@@ -83,7 +97,9 @@ def year_color(year, this_year):
     return COLORS["older_years"]
 
 
-MEASURE_NAMES = {"port_calls": "Port calls", "imports": "Imports", "exports": "Exports"}
+def unit_of(key):
+    """Port calls are a number; the other series are shown in thousand tonnes."""
+    return (1, "") if key == "port_calls" else (1e3, " kt")
 
 
 def measure_value(measure, value):
@@ -91,13 +107,16 @@ def measure_value(measure, value):
     return whole_number(value) if measure == "port_calls" else tonnes(value)
 
 
-def unit_of(key):
-    """Port calls are a number; the other series are shown in thousand tonnes."""
-    return (1, "") if key == "port_calls" else (1e3, " kt")
+def kt_text():
+    return tr("thousand tonnes (kt)", "milliers de tonnes (kt)")
+
+
+def range_name(r):
+    return tr(f"Usual range {r['first_year']}–{r['year'] - 2}", f"Fourchette habituelle {r['first_year']}–{r['year'] - 2}")
 
 
 # =============================================================================
-# Tab "Iron ore"
+# Iron ore
 # =============================================================================
 
 def ore_chart(r):
@@ -141,8 +160,10 @@ def ore_chart(r):
         )
     fig.update_layout(
         title=chart_title(
-            "Iron ore exports: total since 1 January, year by year",
-            f"Dry bulk loaded at Nouadhibou, in million tonnes (Mt). Data to {short_date(last_date)}.",
+            tr("Iron ore exports: total since 1 January, year by year",
+               "Exportations de minerai de fer : total depuis le 1er janvier, année par année"),
+            tr(f"Dry bulk loaded at Nouadhibou, in million tonnes (Mt). Data to {short_date(last_date)}.",
+               f"Vrac sec chargé à Nouadhibou, en millions de tonnes (Mt). Données au {short_date(last_date)}."),
         ),
         height=500,
         legend=dict(traceorder="reversed"),
@@ -163,14 +184,16 @@ def ore_years_chart(r):
     fig = go.Figure(go.Bar(
         x=[str(y) for y in years], y=values,
         marker=dict(color=[year_color(y, year) for y in years]),
-        text=[f"{v:.2f}" for v in values], textposition="outside", textfont=dict(color=INK), cliponaxis=False,
+        text=[decimal(v, 2) for v in values], textposition="outside", textfont=dict(color=INK), cliponaxis=False,
         customdata=np.column_stack([table["year_to_date"].map(tonnes), table["change_pct"].map(percent)]),
-        hovertemplate="%{x}: %{customdata[0]} (%{customdata[1]} on a year)<extra></extra>",
+        hovertemplate=tr("%{x}: %{customdata[0]} (%{customdata[1]} on a year)<extra></extra>",
+                         "%{x} : %{customdata[0]} (%{customdata[1]} sur un an)<extra></extra>"),
     ))
     fig.update_layout(
         title=chart_title(
-            "The same dates, every year",
-            f"Iron ore exported from 1 January to {last_date.day} {last_date:%B}, in million tonnes (Mt).",
+            tr("The same dates, every year", "Les mêmes dates, chaque année"),
+            tr(f"Iron ore exported from 1 January to {day_month(last_date)}, in million tonnes (Mt).",
+               f"Minerai de fer exporté du 1er janvier au {day_month(last_date)}, en millions de tonnes (Mt)."),
         ),
         height=420, margin=dict(t=90), showlegend=False, hovermode="closest", bargap=0.3,
     )
@@ -182,7 +205,7 @@ def ore_years_chart(r):
 def ore_months_chart(r):
     """Bars for this year and last year, month by month, with the usual level as a grey mark."""
     months, year, last_date = r["ore_monthly"], r["year"], r["last_date"]
-    names = [MONTH_NAMES[m - 1] for m in months.index]
+    names = [short_months()[m - 1] for m in months.index]
     partial = None if last_date.is_month_end else last_date.month  # this month is not finished
     fig = go.Figure()
     fig.add_trace(go.Bar(
@@ -195,18 +218,21 @@ def ore_months_chart(r):
             color=COLORS["this_year"],
             pattern=dict(shape=["/" if m == partial else "" for m in months.index], fgcolor="white", size=7),
         ),
-        customdata=[f" (to {last_date.day} {last_date:%b})" if m == partial else "" for m in months.index],
+        customdata=[tr(f" (to {day_short_month(last_date)})", f" (au {day_short_month(last_date)})")
+                    if m == partial else "" for m in months.index],
         hovertemplate=f"{year}: %{{y:,.0f}} kt%{{customdata}}<extra></extra>",
     ))
     fig.add_trace(go.Scatter(
-        x=names, y=months["average"] / 1e3, mode="markers", name=f"Average {r['first_year']}–{year - 2}",
+        x=names, y=months["average"] / 1e3, mode="markers",
+        name=tr(f"Average {r['first_year']}–{year - 2}", f"Moyenne {r['first_year']}–{year - 2}"),
         marker=dict(symbol="line-ew", size=30, line=dict(width=3, color=INK_SOFT)),
-        hovertemplate="Average: %{y:,.0f} kt<extra></extra>",
+        hovertemplate=tr("Average: %{y:,.0f} kt<extra></extra>", "Moyenne : %{y:,.0f} kt<extra></extra>"),
     ))
     fig.update_layout(
         title=chart_title(
-            "Month by month",
-            "Iron ore exported, in thousand tonnes (kt). Striped: month not finished.",
+            tr("Month by month", "Mois par mois"),
+            tr(f"Iron ore exported, in {kt_text()}. Striped: month not finished.",
+               f"Minerai de fer exporté, en {kt_text()}. Hachuré : mois pas encore fini."),
         ),
         height=420, margin=dict(t=90), barmode="group", bargap=0.28, bargroupgap=0.08,
     )
@@ -215,11 +241,11 @@ def ore_months_chart(r):
 
 
 # =============================================================================
-# Tab "Recent period"
+# Early warning
 # =============================================================================
 
 def recent_chart(r):
-    """One row per number: the usual range (grey bar), last year (orange) and this year (blue).
+    """One row per number: the usual range (grey bar), last year (yellow) and this year (green).
 
     All rows use the same scale: percent of the average of the reference years for the same days.
     """
@@ -233,52 +259,75 @@ def recent_chart(r):
     low, high, now, last = pct("min"), pct("max"), pct("this_year"), pct("last_year")
     labels = []
     for key in keys:
-        name = SERIES[key].replace(" (number)", "")
+        name = series_name(key)
         status = window.loc[key, "status"]
         labels.append(f"<b>{status[0]} {name}</b>" if status[0] in "▲▼" else name)
 
+    of_average, pct = tr("of average", "de la moyenne"), tr("%", " %")
     fig = go.Figure()
     fig.add_trace(go.Bar(
         y=labels, x=high - low, base=low, orientation="h", width=0.42,
-        marker=dict(color=COLORS["range"]), name=f"Usual range {first_year}–{year - 2}",
-        customdata=[f"{show_value(k, window.loc[k, 'min'])} to {show_value(k, window.loc[k, 'max'])}" for k in keys],
-        hovertemplate="Usual range: %{customdata}<extra></extra>",
+        marker=dict(color=COLORS["range"]), name=range_name(r),
+        customdata=[tr(f"{show_value(k, window.loc[k, 'min'])} to {show_value(k, window.loc[k, 'max'])}",
+                       f"de {show_value(k, window.loc[k, 'min'])} à {show_value(k, window.loc[k, 'max'])}")
+                    for k in keys],
+        hovertemplate=tr("Usual range: %{customdata}<extra></extra>",
+                         "Fourchette habituelle : %{customdata}<extra></extra>"),
     ))
     fig.add_trace(go.Scatter(
-        y=labels, x=last, mode="markers", name=f"{year - 1}, same days",
+        y=labels, x=last, mode="markers", name=tr(f"{year - 1}, same days", f"{year - 1}, mêmes jours"),
         marker=dict(size=11, color=COLORS["last_year"], line=dict(color="white", width=1.5)),
         customdata=[show_value(k, window.loc[k, "last_year"]) for k in keys],
-        hovertemplate=f"{year - 1}: %{{customdata}} (%{{x:.0f}}% of average)<extra></extra>",
+        hovertemplate=f"{year - 1}: %{{customdata}} (%{{x:.0f}}{pct} {of_average})<extra></extra>",
     ))
     fig.add_trace(go.Scatter(
-        y=labels, x=now, mode="markers+text", name=f"{year}, last {days} days",
+        y=labels, x=now, mode="markers+text",
+        name=tr(f"{year}, last {days} days", f"{year}, {days} derniers jours"),
         marker=dict(size=15, color=COLORS["this_year"], line=dict(color="white", width=2)),
         text=[show_value(k, window.loc[k, "this_year"]) for k in keys],
         textposition="top center", textfont=dict(size=12, color=INK),
-        hovertemplate=f"{year}: %{{text}} (%{{x:.0f}}% of average)<extra></extra>",
+        hovertemplate=f"{year}: %{{text}} (%{{x:.0f}}{pct} {of_average})<extra></extra>",
     ))
     fig.add_vline(x=100, line=dict(color=INK_SOFT, width=1, dash="dot"))
     fig.add_annotation(
-        x=100, y=1, yref="paper", yanchor="bottom", text="Average", showarrow=False,
+        x=100, y=1, yref="paper", yanchor="bottom", text=tr("Average", "Moyenne"), showarrow=False,
         font=dict(color=INK_SOFT, size=12),
     )
     biggest = np.nanmax([high.max(), now.max(), last.max()])
     fig.update_layout(
         title=chart_title(
-            f"The {days} days to {short_date(r['last_date'])}, compared with past years",
-            f"Grey bar: lowest to highest of {first_year}–{year - 2} on the same days. "
-            "▲ ▼: outside the usual range.",
+            tr(f"The {days} days to {short_date(r['last_date'])}, compared with past years",
+               f"Les {days} jours au {short_date(r['last_date'])}, comparés aux années passées"),
+            tr(f"Grey bar: lowest to highest of {first_year}–{year - 2} on the same days. ▲ ▼: outside the usual range.",
+               f"Barre grise : du plus bas au plus haut de {first_year}–{year - 2} aux mêmes jours. "
+               "▲ ▼ : hors de la fourchette habituelle."),
         ),
         height=640, margin=dict(t=120, l=20), hovermode="y unified",
         legend=dict(traceorder="reversed", y=1.04),
     )
     fig.update_xaxes(
-        range=[-6, biggest * 1.08], ticksuffix="%", tick0=0, showgrid=True, gridcolor=GRID,
-        title=dict(text=f"Percent of the {first_year}–{year - 2} average for the same days",
+        range=[-6, biggest * 1.08], ticksuffix=tr("%", " %"), tick0=0, showgrid=True, gridcolor=GRID,
+        title=dict(text=tr(f"Percent of the {first_year}–{year - 2} average for the same days",
+                           f"En pourcentage de la moyenne {first_year}–{year - 2} pour les mêmes jours"),
                    font=dict(color=INK_SOFT, size=12)),
     )
     fig.update_yaxes(showgrid=False, ticks="", automargin=True, tickfont=dict(color=INK, size=13))
     return round_bar_tops(fig)
+
+
+def _range_traces(fig, part, x, scale, unit, name, showlegend, **where):
+    """The grey band of the usual range: the highest line, then the lowest, filled between the two."""
+    fig.add_trace(go.Scatter(
+        x=x, y=part["max"] / scale, mode="lines", line=dict(width=0),
+        hoverinfo="skip", showlegend=False, legendgroup="range",
+    ), **where)
+    fig.add_trace(go.Scatter(
+        x=x, y=part["min"] / scale, mode="lines", line=dict(width=0),
+        fill="tonexty", fillcolor=COLORS["range"], name=name, legendgroup="range", showlegend=showlegend,
+        customdata=(part["max"] / scale).values,
+        hovertemplate=tr(f"Range: %{{y:,.0f}} to %{{customdata:,.0f}}{unit}<extra></extra>",
+                         f"Fourchette : %{{y:,.0f}} à %{{customdata:,.0f}}{unit}<extra></extra>"),
+    ), **where)
 
 
 def norms_chart(r):
@@ -287,7 +336,8 @@ def norms_chart(r):
     week_days = [d for d in range(1, 366) if (r["last_day"] - d) % 7 == 0]  # one point per week
     fig = make_subplots(
         rows=4, cols=2, vertical_spacing=0.085, horizontal_spacing=0.09,
-        subplot_titles=[SERIES[k] if k == "port_calls" else f"{SERIES[k]} (kt)" for k in SERIES],
+        subplot_titles=[series_name(k) + (tr(" (number)", " (nombre)") if k == "port_calls" else " (kt)")
+                        for k in SERIES],
     )
     for i, key in enumerate(SERIES):
         row, col = i // 2 + 1, i % 2 + 1
@@ -295,19 +345,9 @@ def norms_chart(r):
         scale, unit = unit_of(key)
         part = norms[(norms["series"] == key) & norms["day"].isin(week_days)].sort_values("day")
         x = axis_date(part["day"])
-
-        # Grey band: highest, then lowest, filled between the two.
-        fig.add_trace(go.Scatter(
-            x=x, y=part["max"] / scale, mode="lines", line=dict(width=0),
-            hoverinfo="skip", showlegend=False, legendgroup="range",
-        ), row, col)
-        fig.add_trace(go.Scatter(
-            x=x, y=part["min"] / scale, mode="lines", line=dict(width=0),
-            fill="tonexty", fillcolor=COLORS["range"],
-            name=f"Range {r['first_year']}–{year - 2}", legendgroup="range", showlegend=first,
-            customdata=(part["max"] / scale).values,
-            hovertemplate=f"Range: %{{y:,.0f}} to %{{customdata:,.0f}}{unit}<extra></extra>",
-        ), row, col)
+        _range_traces(fig, part, x, scale, unit,
+                      tr(f"Range {r['first_year']}–{year - 2}", f"Fourchette {r['first_year']}–{year - 2}"),
+                      first, row=row, col=col)
         fig.add_trace(go.Scatter(
             x=x, y=part["last_year"] / scale, mode="lines", name=str(year - 1),
             line=dict(color=COLORS["last_year"], width=2), legendgroup="last", showlegend=first,
@@ -330,8 +370,10 @@ def norms_chart(r):
         annotation.x = fig.layout[axis.replace("x", "xaxis")].domain[0]  # titles on the left
     fig.update_layout(
         title=chart_title(
-            f"Total of the {window_days} days before each date",
-            "One point per week. In thousand tonnes (kt), or in number for port calls.",
+            tr(f"Total of the {window_days} days before each date",
+               f"Total des {window_days} jours avant chaque date"),
+            tr(f"One point per week. In {kt_text()}, or in number for port calls.",
+               f"Un point par semaine. En {kt_text()}, ou en nombre pour les escales."),
         ),
         height=1100,
         margin=dict(t=135),
@@ -348,19 +390,12 @@ def norms_detail_chart(r, key):
     part = norms[(norms["series"] == key) & norms["day"].isin(week_days)].sort_values("day")
     x = axis_date(part["day"])
     fig = go.Figure()
+    _range_traces(fig, part, x, scale, unit, range_name(r), True)
     fig.add_trace(go.Scatter(
-        x=x, y=part["max"] / scale, mode="lines", line=dict(width=0), hoverinfo="skip", showlegend=False,
-    ))
-    fig.add_trace(go.Scatter(
-        x=x, y=part["min"] / scale, mode="lines", line=dict(width=0), fill="tonexty",
-        fillcolor=COLORS["range"], name=f"Usual range {first_year}–{year - 2}",
-        customdata=(part["max"] / scale).values,
-        hovertemplate=f"Range: %{{y:,.0f}} to %{{customdata:,.0f}}{unit}<extra></extra>",
-    ))
-    fig.add_trace(go.Scatter(
-        x=x, y=part["mean"] / scale, mode="lines", name=f"Average {first_year}–{year - 2}",
+        x=x, y=part["mean"] / scale, mode="lines",
+        name=tr(f"Average {first_year}–{year - 2}", f"Moyenne {first_year}–{year - 2}"),
         line=dict(color=INK_SOFT, width=1.5, dash="dot"),
-        hovertemplate=f"Average: %{{y:,.0f}}{unit}<extra></extra>",
+        hovertemplate=tr(f"Average: %{{y:,.0f}}{unit}<extra></extra>", f"Moyenne : %{{y:,.0f}}{unit}<extra></extra>"),
     ))
     fig.add_trace(go.Scatter(
         x=x, y=part["last_year"] / scale, mode="lines", name=str(year - 1),
@@ -384,10 +419,11 @@ def norms_detail_chart(r, key):
         showarrow=False, xanchor="right", xshift=-8, yshift=14, font=dict(color=INK),
         bgcolor="rgba(255,255,255,0.85)",
     )
-    what = "number of port calls" if key == "port_calls" else "thousand tonnes (kt)"
+    what = tr("number of port calls", "nombre d'escales") if key == "port_calls" else kt_text()
     fig.update_layout(
-        title=chart_title(SERIES[key].replace(" (number)", ""),
-                          f"Total of the {days} days before each date, in {what}. One point per week."),
+        title=chart_title(series_name(key),
+                          tr(f"Total of the {days} days before each date, in {what}. One point per week.",
+                             f"Total des {days} jours avant chaque date, en {what}. Un point par semaine.")),
         height=480, legend=dict(traceorder="reversed"),
     )
     fig.update_xaxes(
@@ -399,7 +435,7 @@ def norms_detail_chart(r, key):
 
 
 # =============================================================================
-# Tab "Imports"
+# Imports
 # =============================================================================
 
 def imports_chart(r, by_port=False, share=False):
@@ -410,11 +446,11 @@ def imports_chart(r, by_port=False, share=False):
             .reindex(r["monthly"].index).fillna(0)
         )
         table = table[table.sum().sort_values(ascending=False).index]  # biggest port first
-        names = {port: port for port in table.columns}
+        names = {port: port_label(port) for port in table.columns}
         colors = [PORT_COLORS.get(port, COLORS["older_years"]) for port in table.columns]
     else:
         table = r["monthly"][list(SHIP_TYPES)]
-        names, colors = SHIP_TYPES, TYPE_COLORS
+        names, colors = {key: type_name(key) for key in SHIP_TYPES}, TYPE_COLORS
     total = table.sum(axis=1)
     share_of_total = table.div(total.replace(0, np.nan), axis=0) * 100
 
@@ -422,23 +458,25 @@ def imports_chart(r, by_port=False, share=False):
     for (key, label), color in zip(names.items(), colors):
         fig.add_trace(go.Bar(
             x=table.index, y=share_of_total[key] if share else table[key] / 1e3, name=label,
-            marker=dict(color=color, line=dict(color="white", width=1)),  # thin white gap between colors
+            marker=dict(color=color, line=dict(color="white", width=1)),  # thin white gap between colours
             customdata=np.column_stack([table[key].map(tonnes), share_of_total[key].round(0)]),
-            hovertemplate=f"{label}: %{{customdata[0]}} (%{{customdata[1]:.0f}}%)<extra></extra>",
+            hovertemplate=f"{label}: %{{customdata[0]}} (%{{customdata[1]:.0f}}{tr('%', ' %')})<extra></extra>",
         ))
     if not share:
         # An invisible point on top of each bar, to show the monthly total in the tooltip.
         fig.add_trace(go.Scatter(
             x=table.index, y=total / 1e3, mode="markers", marker=dict(opacity=0), showlegend=False,
-            customdata=total.map(tonnes), hovertemplate="Total: %{customdata}<extra></extra>",
+            customdata=total.map(tonnes), hovertemplate=tr("Total: %{customdata}", "Total : %{customdata}") + "<extra></extra>",
         ))
-    group = "port" if by_port else "type of ship"
+    group = tr("port", "port") if by_port else tr("type of ship", "type de navire")
+    unit = (tr("share of the monthly total", "part du total du mois") if share
+            else tr("in thousand tonnes (kt)", "en milliers de tonnes (kt)"))
     fig.update_layout(
         barmode="stack", bargap=0.25, height=500, legend=dict(traceorder="normal"),
         title=chart_title(
-            f"Imports by {group}, month by month",
-            f"All ports, {'share of the monthly total' if share else 'in thousand tonnes (kt)'}, "
-            f"last {len(table)} full months.",
+            tr(f"Imports by {group}, month by month", f"Importations par {group}, mois par mois"),
+            tr(f"All ports, {unit}, last {len(table)} full months.",
+               f"Tous les ports, {unit}, {len(table)} derniers mois complets."),
         ),
     )
     fig.update_xaxes(
@@ -446,17 +484,17 @@ def imports_chart(r, by_port=False, share=False):
         range=[table.index[0] - pd.DateOffset(days=16), table.index[-1] + pd.DateOffset(days=16)],
     )
     if share:
-        fig.update_yaxes(ticksuffix="%", range=[0, 100.5])
+        fig.update_yaxes(ticksuffix=tr("%", " %"), range=[0, 100.5])
     else:
         fig.update_yaxes(ticksuffix=" kt", tickformat=",.0f")
     return round_bar_tops(fig)
 
 
 def imports_ytd_chart(r):
-    """Imports since 1 January by type of ship: this year (blue) and last year (orange)."""
+    """Imports since 1 January by type of ship: this year (green) and last year (yellow)."""
     table, year, last_date = r["imports_ytd"].sort_values("this_year"), r["year"], r["last_date"]
     labels = [
-        f"{SHIP_TYPES[key]} <span style='color:{INK_SOFT}'>{percent(change)}</span>"
+        f"{type_name(key)} <span style='color:{INK_SOFT}'>{percent(change)}</span>"
         for key, change in zip(table.index, table["change_pct"])
     ]
     fig = go.Figure()
@@ -473,9 +511,10 @@ def imports_ytd_chart(r):
     biggest = table[["this_year", "last_year"]].max().max() / 1e3
     fig.update_layout(
         title=chart_title(
-            "Imports since 1 January, by type of ship",
-            f"All ports, 1 January to {last_date.day} {last_date:%B}, in thousand tonnes (kt). "
-            "Next to each name: the change on a year.",
+            tr("Imports since 1 January, by type of ship", "Importations depuis le 1er janvier, par type de navire"),
+            tr(f"All ports, 1 January to {day_month(last_date)}, in {kt_text()}. Next to each name: the change on a year.",
+               f"Tous les ports, du 1er janvier au {day_month(last_date)}, en {kt_text()}. "
+               "À côté de chaque nom : l'évolution sur un an."),
         ),
         height=430, margin=dict(t=95, l=20), barmode="group", bargap=0.3, bargroupgap=0.06,
         hovermode="y unified", legend=dict(traceorder="reversed"),
@@ -486,7 +525,7 @@ def imports_ytd_chart(r):
 
 
 # =============================================================================
-# Tab "Ports"
+# Ports
 # =============================================================================
 
 def ports_map(r, measure="trade"):
@@ -500,32 +539,38 @@ def ports_map(r, measure="trade"):
             continue
         lat, lon = PORT_POSITIONS[port]
         size = 14 + 46 * float(np.sqrt(size_of[port] / biggest)) if biggest else 14
+        label = port_label(port)
         fig.add_trace(go.Scattergeo(
-            lat=[lat], lon=[lon], mode="markers+text", name=port,
-            text=[f"<b>{port}</b>"], textposition="middle right", textfont=dict(color=INK, size=13),
+            lat=[lat], lon=[lon], mode="markers+text", name=label,
+            text=[f"<b>{label}</b>"], textposition="middle right", textfont=dict(color=INK, size=13),
             marker=dict(size=size, color=PORT_COLORS.get(port, COLORS["older_years"]), opacity=0.9,
                         line=dict(color="white", width=2)),
             customdata=[[PORT_SLUGS.get(port, ""), whole_number(ports.loc[port, "port_calls"]),
                          tonnes(ports.loc[port, "imports"]), tonnes(ports.loc[port, "exports"])]],
-            hovertemplate=(f"<b>{port}</b><br>Port calls: %{{customdata[1]}}<br>"
-                           "Imports: %{customdata[2]}<br>Exports: %{customdata[3]}"
-                           "<br><i>Click to open the port</i><extra></extra>"),
+            hovertemplate=(f"<b>{label}</b><br>{tr('Port calls', 'Escales')}: %{{customdata[1]}}<br>"
+                           f"{tr('Imports', 'Importations')}: %{{customdata[2]}}<br>"
+                           f"{tr('Exports', 'Exportations')}: %{{customdata[3]}}"
+                           f"<br><i>{tr('Click to open the port', 'Cliquez pour ouvrir le port')}</i><extra></extra>"),
         ))
     # Place names, in grey.
     fig.add_trace(go.Scattergeo(
         lat=[19.6, 15.35, 18.6], lon=[-14.3, -15.2, -18.75], mode="text", showlegend=False, hoverinfo="skip",
-        text=["MAURITANIA", "SENEGAL", "<i>Atlantic Ocean</i>"],
+        text=[tr("MAURITANIA", "MAURITANIE"), tr("SENEGAL", "SÉNÉGAL"),
+              tr("<i>Atlantic Ocean</i>", "<i>Océan Atlantique</i>")],
         textfont=dict(color=INK_SOFT, size=12),
     ))
     fig.update_geos(
         projection_type="mercator", lataxis_range=[14.6, 22.2], lonaxis_range=[-19.8, -12.6],
         resolution=50, showframe=False,
-        showland=True, landcolor="#f4f4f2", showocean=True, oceancolor="#eaf2fb",
+        showland=True, landcolor="#F8FAFC", showocean=True, oceancolor="#EAF2FB",
         showcountries=True, countrycolor=AXIS, showcoastlines=True, coastlinecolor=AXIS, showlakes=False,
     )
-    what = "imports + exports" if measure == "trade" else MEASURE_NAMES[measure].lower()
+    what = (tr("imports + exports", "importations + exportations") if measure == "trade"
+            else measure_name(measure).lower())
     fig.update_layout(
-        title=chart_title("Where the ports are", f"Circle size: {what} since 1 January."),
+        title=chart_title(tr("Where the ports are", "Où sont les ports"),
+                          tr(f"Circle size: {what} since 1 January.",
+                             f"Taille du cercle : {what} depuis le 1er janvier.")),
         height=520, margin=dict(l=0, r=0, t=80, b=0), showlegend=False, hovermode="closest",
     )
     return fig
@@ -534,58 +579,34 @@ def ports_map(r, measure="trade"):
 def ports_share_chart(r):
     """Two bars, imports and exports: the share of each port in the Mauritanian total."""
     ports = r["ports"]
+    rows = [tr("Exports", "Exportations"), tr("Imports", "Importations")]
     fig = go.Figure()
     for port in ports.index:
         shares = [ports.loc[port, "exports_share_pct"], ports.loc[port, "imports_share_pct"]]
         values = [tonnes(ports.loc[port, "exports"]), tonnes(ports.loc[port, "imports"])]
         color = PORT_COLORS.get(port, COLORS["older_years"])
+        label = port_label(port)
         fig.add_trace(go.Bar(
-            y=["Exports", "Imports"], x=shares, orientation="h", name=port,
+            y=rows, x=shares, orientation="h", name=label,
             marker=dict(color=color, line=dict(color="white", width=2)),
-            text=[f"<b>{s}%</b>" if s >= 8 else "" for s in shares], textposition="inside",
-            insidetextanchor="middle", textfont=dict(color="white" if color == COLORS["this_year"] else INK),
-            customdata=values, hovertemplate=f"{port}: %{{x}}% (%{{customdata}})<extra></extra>",
+            text=[f"<b>{s}{tr('%', ' %')}</b>" if s >= 8 else "" for s in shares], textposition="inside",
+            insidetextanchor="middle", textfont=dict(color="white" if color in WHITE_TEXT else INK),
+            customdata=values, hovertemplate=f"{label}: %{{x}}{tr('%', ' %')} (%{{customdata}})<extra></extra>",
         ))
     fig.update_layout(
-        title=chart_title("Share of the Mauritanian total", "Since 1 January."),
+        title=chart_title(tr("Share of the Mauritanian total", "Part du total mauritanien"),
+                          tr("Since 1 January.", "Depuis le 1er janvier.")),
         barmode="stack", height=250, margin=dict(t=95, l=20, b=20), hovermode="closest",
         legend=dict(y=1.06, traceorder="normal"),
     )
     fig.update_xaxes(visible=False, range=[0, 101])
     fig.update_yaxes(showgrid=False, ticks="", automargin=True, tickfont=dict(color=INK, size=13))
+    try:
+        fig.update_yaxes(ticklabelstandoff=10)  # a small gap between the names and the bars (plotly 5.21 or newer)
+    except ValueError:
+        pass
     return fig
 
-
-def ports_monthly_chart(r, measure):
-    """One line per port, month by month: port calls, imports or exports."""
-    titles = {"port_calls": "Port calls", "imports": "Imports", "exports": "Exports"}
-    table = (
-        r["ports_monthly"].pivot(index="month", columns="port", values=measure)
-        .reindex(r["monthly"].index).fillna(0)
-    )
-    table = table[table.sum().sort_values(ascending=False).index]
-    scale, unit = (1, "") if measure == "port_calls" else (1e3, " kt")
-    fig = go.Figure()
-    for port in table.columns:
-        fig.add_trace(go.Scatter(
-            x=table.index, y=table[port] / scale, mode="lines", name=port,
-            line=dict(color=PORT_COLORS.get(port, COLORS["older_years"]), width=2),
-            hovertemplate=f"{port}: %{{y:,.0f}}{unit}<extra></extra>",
-        ))
-    what = "number of ship visits" if measure == "port_calls" else "thousand tonnes (kt)"
-    fig.update_layout(
-        title=chart_title(f"{titles[measure]} by port, month by month",
-                          f"In {what}, last {len(table)} full months."),
-        height=440,
-    )
-    fig.update_xaxes(dtick="M3", tickformat="%b<br>%Y", hoverformat="%B %Y")
-    fig.update_yaxes(ticksuffix=unit, tickformat=",.0f", rangemode="tozero")
-    return fig
-
-
-# =============================================================================
-# Page "Ports": one port
-# =============================================================================
 
 def port_months_chart(r, port, measure, year):
     """The months of one year at one port, by type of ship, with the total of the year before."""
@@ -594,12 +615,14 @@ def port_months_chart(r, port, measure, year):
     this = months[months.index.year == year]
     before = months[months.index.year == year - 1]
     scale, unit = (1, "") if measure == "port_calls" else (1e3, " kt")
-    x_this = [MONTH_NAMES[m - 1] for m in this.index.month]
+    names = short_months()
+    x_this = [names[m - 1] for m in this.index.month]
     fig = go.Figure()
-    for suffix, label, color in zip(TYPE_SUFFIXES, SHIP_TYPES.values(), TYPE_COLORS):
+    for suffix, color in zip(TYPE_SUFFIXES, TYPE_COLORS):
         values = this[f"{column}_{suffix}"]
         if values.sum() == 0:
             continue  # this type of ship does nothing here: keep the legend short
+        label = type_name(suffix)
         fig.add_trace(go.Bar(
             x=x_this, y=values / scale, name=label,
             marker=dict(color=color, line=dict(color="white", width=1)),
@@ -608,29 +631,37 @@ def port_months_chart(r, port, measure, year):
         ))
     if len(before):
         fig.add_trace(go.Scatter(
-            x=[MONTH_NAMES[m - 1] for m in before.index.month], y=before[column] / scale, mode="markers",
-            name=f"{year - 1} total", marker=dict(symbol="line-ew", size=26, line=dict(width=2.5, color=INK)),
+            x=[names[m - 1] for m in before.index.month], y=before[column] / scale, mode="markers",
+            name=tr(f"{year - 1} total", f"Total {year - 1}"),
+            marker=dict(symbol="line-ew", size=26, line=dict(width=2.5, color=INK)),
             customdata=[measure_value(measure, v) for v in before[column]],
-            hovertemplate=f"{year - 1} total: %{{customdata}}<extra></extra>",
+            hovertemplate=tr(f"{year - 1} total: %{{customdata}}<extra></extra>",
+                             f"Total {year - 1} : %{{customdata}}<extra></extra>"),
         ))
     # An invisible point on top of each bar, to show the total of the month in the tooltip.
     fig.add_trace(go.Scatter(
         x=x_this, y=this[column] / scale, mode="markers", marker=dict(opacity=0), showlegend=False,
         customdata=[measure_value(measure, v) for v in this[column]],
-        hovertemplate=f"<b>{year} total: %{{customdata}}</b><extra></extra>",
+        hovertemplate=tr(f"<b>{year} total: %{{customdata}}</b><extra></extra>",
+                         f"<b>Total {year} : %{{customdata}}</b><extra></extra>"),
     ))
     last_date = r["last_date"]
-    unfinished = (f" {last_date:%B} {year}: to {last_date.day} {last_date:%b}."
-                  if year == last_date.year and not last_date.is_month_end else "")
-    what = "number of ship visits" if measure == "port_calls" else "thousand tonnes (kt)"
+    unfinished = ""
+    if year == last_date.year and not last_date.is_month_end:
+        month = month_name(last_date.month).capitalize()
+        unfinished = tr(f" {month} {year}: to {day_month(last_date)}.",
+                        f" {month} {year} : au {day_month(last_date)}.")
+    what = tr("number of ship visits", "nombre de visites de navires") if measure == "port_calls" else kt_text()
     fig.update_layout(
         title=chart_title(
-            f"{MEASURE_NAMES[measure]} at {port} in {year}, month by month",
-            f"By type of ship, in {what}. Black dash: the total of {year - 1}.{unfinished}",
+            tr(f"{measure_name(measure)} at {port_label(port)} in {year}, month by month",
+               f"{measure_name(measure)} à {port_label(port)} en {year}, mois par mois"),
+            tr(f"By type of ship, in {what}. Black dash: the total of {year - 1}.{unfinished}",
+               f"Par type de navire, en {what}. Tiret noir : le total de {year - 1}.{unfinished}"),
         ),
         barmode="stack", bargap=0.3, height=460, legend=dict(traceorder="normal"),
     )
-    fig.update_xaxes(type="category", categoryorder="array", categoryarray=MONTH_NAMES)
+    fig.update_xaxes(type="category", categoryorder="array", categoryarray=names)
     fig.update_yaxes(ticksuffix=unit, tickformat=",.0f", rangemode="tozero")
     return round_bar_tops(fig)
 
@@ -650,26 +681,31 @@ def port_years_chart(r, port, measure, year):
         scale, unit, ticks = 1e3, " kt", ",.0f"
     years = [int(y) for y in to_date.index]
     last_date = r["last_date"]
+    to_day = tr(f"1 Jan to {day_short_month(last_date)}", f"1er janv. au {day_short_month(last_date)}")
     fig = go.Figure()
     fig.add_trace(go.Bar(
-        x=[str(y) for y in years], y=to_date / scale, name=f"1 Jan to {last_date.day} {last_date:%b}",
+        x=[str(y) for y in years], y=to_date / scale, name=to_day,
         marker=dict(color=[COLORS["this_year"] if y == year else COLORS["older_years"] for y in years]),
         # The value inside the top of each bar, so that it does not cover the dash of the full year.
         text=[measure_value(measure, v) for v in to_date], textposition="inside", insidetextanchor="end",
         textangle=0, textfont=dict(color=["white" if y == year else INK for y in years], size=12),
         constraintext="none",
-        hovertemplate=f"%{{x}}, 1 Jan to {last_date.day} {last_date:%b}: %{{text}}<extra></extra>",
+        hovertemplate=f"%{{x}}, {to_day}: %{{text}}<extra></extra>",
     ))
     fig.add_trace(go.Scatter(
-        x=[str(y) for y in years], y=full / scale, mode="markers", name="Full year",
+        x=[str(y) for y in years], y=full / scale, mode="markers", name=tr("Full year", "Année complète"),
         marker=dict(symbol="line-ew", size=30, line=dict(width=2.5, color=INK_SOFT)),
         customdata=[measure_value(measure, v) for v in full],
-        hovertemplate="%{x}, full year: %{customdata}<extra></extra>",
+        hovertemplate=tr("%{x}, full year: %{customdata}<extra></extra>",
+                         "%{x}, année complète : %{customdata}<extra></extra>"),
     ))
     fig.update_layout(
         title=chart_title(
-            f"{MEASURE_NAMES[measure]} at {port}, year by year",
-            f"Bars: 1 January to {last_date.day} {last_date:%B} of each year (blue: {year}). Grey dash: full year.",
+            tr(f"{measure_name(measure)} at {port_label(port)}, year by year",
+               f"{measure_name(measure)} à {port_label(port)}, année par année"),
+            tr(f"Bars: 1 January to {day_month(last_date)} of each year (green: {year}). Grey dash: full year.",
+               f"Barres : du 1er janvier au {day_month(last_date)} de chaque année (vert : {year}). "
+               "Tiret gris : année complète."),
         ),
         height=420, bargap=0.3, hovermode="closest",
     )
